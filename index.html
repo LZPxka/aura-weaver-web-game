@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aura Weaver · 光晕编织者</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body {
+  width:100%; height:100%;
+  overflow:hidden;
+  background:#0a0a12;
+  font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+  user-select:none;
+  cursor:crosshair;
+}
+#gameCanvas{display:block;width:100%;height:100%;position:absolute;top:0;left:0}
+
+/* ===== HUD ===== */
+#hud{
+  position:absolute;top:0;left:0;right:0;padding:12px 20px;
+  display:grid;grid-template-columns:1fr 1fr 1fr;
+  gap:10px;pointer-events:none;z-index:10;
+}
+.hud-block h3{
+  font-size:9px;letter-spacing:1.5px;color:rgba(255,255,255,0.3);
+  text-transform:uppercase;margin-bottom:2px;
+}
+.hud-block .value{
+  font-size:20px;font-weight:700;color:#fff;
+  font-variant-numeric:tabular-nums;
+}
+.hud-center{text-align:center}
+.hud-right{text-align:right}
+
+/* HP Bar */
+#hpBarWrap{
+  width:100%;height:6px;background:rgba(255,255,255,0.08);
+  border-radius:99px;overflow:hidden;margin-top:2px;
+}
+#hpBarFill{height:100%;border-radius:99px;transition:width 100ms ease;}
+
+/* XP Bar */
+#xpBarWrap{
+  width:100%;height:4px;background:rgba(255,255,255,0.06);
+  border-radius:99px;overflow:hidden;margin-top:2px;
+}
+#xpBarFill{height:100%;border-radius:99px;background:linear-gradient(90deg,#7c3aed,#a855f7,#c084fc);transition:width 150ms ease;}
+#levelDisplay{font-size:13px;color:#c084fc;font-weight:600;letter-spacing:1px;margin-top:1px;}
+#hpText{font-size:12px;color:rgba(255,255,255,0.45);margin-top:0;}
+
+/* ===== Level Up Overlay ===== */
+.level-overlay{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:30;
+  background:rgba(5,5,15,0.85);
+  backdrop-filter:blur(12px);
+  opacity:0;pointer-events:none;
+  transition:opacity 300ms ease;
+}
+.level-overlay.show{opacity:1;pointer-events:auto;}
+.level-overlay h2{
+  font-size:28px;font-weight:800;
+  background:linear-gradient(135deg,#a855f7,#e879f9);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;margin-bottom:18px;
+  letter-spacing:2px;
+}
+.level-overlay .sub{color:rgba(255,255,255,0.3);font-size:13px;margin-bottom:24px;}
+.upgrade-cards{
+  display:flex;gap:16px;flex-wrap:wrap;justify-content:center;
+  max-width:700px;padding:0 20px;
+}
+.upgrade-card{
+  width:190px;padding:20px;border-radius:16px;
+  border:1px solid rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.03);
+  cursor:pointer;transition:all 200ms;
+  text-align:center;
+}
+.upgrade-card:hover{
+  background:rgba(168,85,247,0.12);
+  border-color:rgba(168,85,247,0.4);
+  transform:translateY(-4px);
+  box-shadow:0 8px 32px rgba(168,85,247,0.15);
+}
+.upgrade-card .icon{font-size:32px;margin-bottom:8px;}
+.upgrade-card .name{font-size:15px;font-weight:600;color:#e0d4ff;margin-bottom:4px;}
+.upgrade-card .desc{font-size:12px;color:rgba(255,255,255,0.4);line-height:1.4;}
+.upgrade-card .level{font-size:11px;color:#a855f7;margin-top:8px;}
+
+/* ===== Start / Game Over ===== */
+.overlay{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  z-index:20;
+  background:radial-gradient(ellipse at center,#12101e 0%,#0a0a12 80%);
+  transition:opacity 500ms ease;
+}
+.overlay.hidden{opacity:0;pointer-events:none;}
+.overlay h1{
+  font-size:clamp(32px,6vw,60px);font-weight:800;
+  background:linear-gradient(135deg,#a855f7,#e879f9,#f472b6);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;letter-spacing:-1px;margin-bottom:6px;
+}
+.overlay .subtitle{color:rgba(255,255,255,0.35);font-size:clamp(13px,2vw,16px);margin-bottom:28px;letter-spacing:3px;}
+.btn{
+  pointer-events:auto;padding:14px 48px;
+  border:1px solid rgba(168,85,247,0.3);border-radius:99px;
+  background:rgba(168,85,247,0.1);color:#e0d4ff;font-size:16px;font-weight:600;
+  letter-spacing:1px;cursor:pointer;transition:all 200ms;
+  backdrop-filter:blur(4px);
+}
+.btn:hover{background:rgba(168,85,247,0.25);border-color:#a855f7;box-shadow:0 0 40px rgba(168,85,247,0.2);transform:scale(1.03);}
+.btn-secondary{background:rgba(255,255,255,0.04);border-color:rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);font-size:13px;padding:10px 28px;margin-top:14px;}
+
+.go-score{font-size:48px;font-weight:700;color:#fff;margin:8px 0 2px;}
+.go-best{font-size:15px;color:rgba(255,255,255,0.3);margin-bottom:6px;}
+.go-detail{font-size:13px;color:rgba(255,255,255,0.2);margin-bottom:24px;text-align:center;line-height:1.6;}
+.go-final-level{font-size:20px;color:#c084fc;font-weight:600;margin-bottom:4px;}
+
+/* Popup text */
+#popupText{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-size:28px;font-weight:800;
+  pointer-events:none;z-index:12;
+  opacity:0;transition:all 300ms ease;
+}
+#popupText.show{opacity:1;transform:translate(-50%,-65%);}
+#popupText.levelup{color:#c084fc;text-shadow:0 0 40px rgba(168,85,247,0.5);}
+#popupText.damage{color:#f87171;text-shadow:0 0 30px rgba(248,113,113,0.4);font-size:22px;}
+
+/* Gems floating */
+.gem-label{
+  position:absolute;bottom:52px;left:50%;transform:translateX(-50%);
+  font-size:10px;letter-spacing:1.5px;color:rgba(255,255,255,0.15);
+  pointer-events:none;z-index:10;
+}
+
+/* Invuln flash */
+.hud-block.pulse-hp #hpBarFill{box-shadow:0 0 16px rgba(248,113,113,0.4);}
+
+/* ===== Combo Display ===== */
+/* Replaced by Lifesteal */
+
+/* ===== Elite Notification ===== */
+#eliteNotif{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(0.8);
+  font-size:24px;font-weight:800;pointer-events:none;z-index:13;
+  opacity:0;transition:all 400ms ease;
+  text-align:center;
+}
+#eliteNotif.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+#eliteNotif .title{color:#fbbf24;text-shadow:0 0 60px rgba(251,191,36,0.4);letter-spacing:3px;}
+#eliteNotif .sub{font-size:13px;color:rgba(255,255,255,0.3);font-weight:400;margin-top:4px;}
+
+/* ===== Wave Announce ===== */
+#waveNotif{
+  position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(0.9);
+  font-size:22px;font-weight:800;pointer-events:none;z-index:13;
+  opacity:0;transition:all 500ms ease;
+  text-align:center;letter-spacing:4px;
+}
+#waveNotif.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+#waveNotif .title{color:rgba(255,255,255,0.35);}
+
+/* ===== Screen Flash ===== */
+#screenFlash{
+  position:absolute;inset:0;pointer-events:none;z-index:9;
+  opacity:0;transition:opacity 100ms ease;
+}
+#screenFlash.flash{opacity:1;}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-block">
+    <h3>❤️ 生命</h3>
+    <div class="value" id="hpDisplay">100</div>
+    <div id="hpBarWrap"><div id="hpBarFill" style="width:100%;background:linear-gradient(90deg,#ef4444,#f87171)"></div></div>
+  </div>
+  <div class="hud-block hud-center">
+    <h3>✨ 等级</h3>
+    <div id="levelDisplay">Lv.1</div>
+    <div id="xpBarWrap"><div id="xpBarFill" style="width:0%"></div></div>
+    <div id="xpText" style="font-size:10px;color:rgba(255,255,255,0.2);margin-top:1px;">0 / 80 XP</div>
+  </div>
+  <div class="hud-block hud-right">
+    <h3>⏱ 存活</h3>
+    <div class="value" style="font-size:20px" id="timerDisplay">0s</div>
+    <div style="font-size:11px;color:rgba(255,255,255,0.25)" id="killDisplay">击杀: 0</div>
+  </div>
+</div>
+
+<div id="eliteNotif"><div class="title"></div><div class="sub"></div></div>
+<div id="waveNotif"><div class="title"></div></div>
+<div id="screenFlash"></div>
+<div class="gem-label">击杀暗影收集 ✦ 经验  ✦ 升级变强</div>
+<div id="popupText"></div>
+
+<!-- Level Up -->
+<div class="level-overlay" id="levelUpOverlay">
+  <h2>✦ 升级 ✦</h2>
+  <div class="sub">选择一个强化</div>
+  <div class="upgrade-cards" id="upgradeCards"></div>
+</div>
+
+<!-- Start -->
+<div class="overlay" id="startScreen">
+  <h1>Aura Weaver</h1>
+  <div class="subtitle">✦ 光晕编织者 · 进化 ✦</div>
+  <div style="max-width:380px;text-align:center;color:rgba(255,255,255,0.3);font-size:13px;line-height:1.7;margin-bottom:28px;padding:0 20px;">
+    编织光之轨迹，自动脉冲消灭暗影。<br>
+    收集经验升级，选择你的强化之路。<br>
+    尾迹、脉冲、生命——全都可以变强。
+  </div>
+  <button class="btn" id="startBtn">✦ 开始编织 ✦</button>
+</div>
+
+<!-- Game Over -->
+<div class="overlay hidden" id="gameOverScreen">
+  <h1 style="font-size:clamp(24px,5vw,42px)">🌙 光晕消散</h1>
+  <div class="go-final-level" id="finalLevel">Lv.5</div>
+  <div class="go-score" id="finalScore">0</div>
+  <div class="go-best" id="finalBest">🏆 最高纪录: 0</div>
+  <div class="go-detail" id="finalDetail">存活 0 秒 · 击杀 0 个暗影</div>
+  <button class="btn" id="restartBtn">✦ 再次编织 ✦</button>
+  <button class="btn btn-secondary" id="menuBtn">返回标题</button>
+</div>
+
+<script>
+// ============================================================
+//  AURA WEAVER · 吸血鬼幸存者 Like 进化版
+//  血量系统 | 自动脉冲 | 尾迹持续伤害 | 经验升级
+// ============================================================
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+// ---- DOM ----
+const hpDisplay = document.getElementById('hpDisplay');
+const hpBarFill = document.getElementById('hpBarFill');
+const levelDisplay = document.getElementById('levelDisplay');
+const xpBarFill = document.getElementById('xpBarFill');
+const xpText = document.getElementById('xpText');
+const timerDisplay = document.getElementById('timerDisplay');
+const killDisplay = document.getElementById('killDisplay');
+const popupText = document.getElementById('popupText');
+const levelUpOverlay = document.getElementById('levelUpOverlay');
+const upgradeCards = document.getElementById('upgradeCards');
+const startScreen = document.getElementById('startScreen');
+const gameOverScreen = document.getElementById('gameOverScreen');
+const finalLevel = document.getElementById('finalLevel');
+const finalScore = document.getElementById('finalScore');
+const finalBest = document.getElementById('finalBest');
+const finalDetail = document.getElementById('finalDetail');
+const eliteNotif = document.getElementById('eliteNotif');
+const waveNotif = document.getElementById('waveNotif');
+const screenFlash = document.getElementById('screenFlash');
+
+// ---- Audio ----
+let audioCtx = null;
+function initAudio() {
+  if(audioCtx) return;
+  audioCtx = new(window.AudioContext||window.webkitAudioContext)();
+}
+function tone(freq, dur, type='sine', vol=0.06) {
+  if(!audioCtx) return;
+  try{
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function sfxHit(){tone(660,0.08,'sine',0.04);tone(880,0.06,'sine',0.03);}
+function sfxKill(){tone(880,0.12,'sine',0.05);tone(1100,0.08,'sine',0.04);}
+function sfxLevelUp(){tone(523,0.12,'sine',0.05);setTimeout(()=>tone(659,0.12,'sine',0.05),100);setTimeout(()=>tone(784,0.18,'sine',0.05),200);}
+function sfxPulse(){tone(220,0.2,'sine',0.03);tone(330,0.15,'sine',0.02);}
+function sfxGameOver(){tone(440,0.25,'sawtooth',0.03);setTimeout(()=>tone(330,0.25,'sawtooth',0.03),200);setTimeout(()=>tone(220,0.4,'sawtooth',0.03),400);}
+function sfxStart(){tone(523,0.12,'sine',0.05);setTimeout(()=>tone(659,0.12,'sine',0.05),100);setTimeout(()=>tone(784,0.2,'sine',0.05),200);}
+function sfxHurt(){tone(300,0.1,'sawtooth',0.04);tone(200,0.08,'sawtooth',0.03);}
+function sfxElite(){tone(330,0.15,'square',0.025);setTimeout(()=>tone(440,0.15,'square',0.025),120);setTimeout(()=>tone(554,0.25,'square',0.025),240);}
+function sfxCollectAll(){tone(660,0.1,'sine',0.04);setTimeout(()=>tone(880,0.1,'sine',0.04),80);setTimeout(()=>tone(1100,0.15,'sine',0.03),160);}
+function sfxHeal(){tone(440,0.12,'sine',0.04);setTimeout(()=>tone(660,0.12,'sine',0.04),80);}
+
+// ---- Upgrade Definitions ----
+const UPGRADES = [
+  {id:'trailDur',  name:'⏳ 延绵尾迹', desc:'尾迹持续时间 +1 秒', maxLvl:5, perLvl:60,  base:180, getVal:(l)=>180+l*60},
+  {id:'trailWid',  name:'🌊 辉光之痕', desc:'尾迹宽度 +3px',     maxLvl:5, perLvl:3,   base:6,   getVal:(l)=>6+l*3},
+  {id:'pulseDmg',  name:'💥 脉冲之力', desc:'自动脉冲伤害 +5',   maxLvl:5, perLvl:5,   base:8,   getVal:(l)=>8+l*5},
+  {id:'pulseInt',  name:'⚡ 脉冲频率', desc:'自动脉冲间隔 -0.15s',maxLvl:4, perLvl:9,   base:90,  getVal:(l)=>90-l*9},
+  {id:'pulseRad',  name:'🔵 脉冲范围', desc:'自动脉冲半径 +30px',maxLvl:4, perLvl:30,  base:130, getVal:(l)=>130+l*30},
+  {id:'maxHP',     name:'❤️ 生命强化', desc:'最大生命 +25',      maxLvl:5, perLvl:25,  base:100, getVal:(l)=>100+l*25},
+  {id:'regen',     name:'🌱 光晕复苏', desc:'每秒回复生命 +1',   maxLvl:5, perLvl:1,   base:0,   getVal:(l)=>l*1},
+  {id:'speed',     name:'💨 流光之速', desc:'移动速度 +15%',     maxLvl:4, perLvl:0.15,base:0.12,getVal:(l)=>Math.min(0.12+l*0.15,0.72)},
+  {id:'xpMag',     name:'🧲 经验吸引', desc:'经验吸取范围 +60px',maxLvl:3, perLvl:60,  base:120, getVal:(l)=>120+l*60},
+  {id:'trailDmg',  name:'⚔️ 尾迹锋芒', desc:'尾迹伤害 +3/帧',    maxLvl:4, perLvl:3,   base:5,   getVal:(l)=>5+l*3},
+  {id:'lifesteal', name:'🩸 暗影汲取', desc:'击杀恢复生命', maxLvl:5, perLvl:3, base:0, getVal:(l)=>Math.max(0,l*3-1)},
+];
+
+// ---- Game State ----
+const G = {
+  // Player
+  px:0,py:0, tx:0,ty:0,
+  radius:10,
+  speed:0.12,
+
+  // HP
+  hp:100, maxHP:100,
+  invulnTimer:0,
+  regenTimer:0,
+
+  // Trail
+  trail:[],
+  trailMaxAge:180,
+  trailDensity:2,
+  trailDmg:5,
+
+  // Auto Pulse
+  pulseTimer:0,
+  pulseInterval:90,    // frames (1.5s)
+  pulseDamage:8,
+  pulseRadius:130,
+  pulseActive:false,   // visual
+  pulseFrame:0,
+
+  // Enemies
+  enemies:[],
+  spawnCounter:0,
+  spawnInterval:100,  // starts at ~100 frames per spawn (~1.7s), quadratically decreases
+  difficulty:1,
+
+  // XP
+  xp:0,
+  xpNext:80,
+  level:1,
+  xpOrbs:[],
+
+  // Tracked
+  score:0,
+  bestScore:parseInt(localStorage.getItem('aw_best')||'0'),
+  kills:0,
+  survivalFrames:0,
+
+  // Upgrades
+  upgradeLevels:{},
+  upgradeQueue:[],
+
+  // Particles
+  particles:[],
+
+  // Flow
+  running:false,
+  gameOver:false,
+
+  // Enemies spawn params
+  enemySpeed:0.55,
+
+  // I-frame visual
+  hurtFlash:0,
+
+  // Wave
+  wave:1, waveTimer:0,
+
+  // ---- Elite ----
+  eliteKillCounter:0,
+  eliteSpawned:false,
+  hasElite:false,    // elite currently alive on screen
+  eliteNotifTimer:0,
+
+  // ---- Notifications ----
+  waveNotifTimer:0,
+  screenFlashTimer:0,
+};
+
+function rand(a,b){return a+Math.random()*(b-a);}
+function randInt(a,b){return Math.floor(rand(a,b+1));}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function lerp(a,b,t){return a+(b-a)*t;}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+
+function uGet(id){return G.upgradeLevels[id]||0;}
+function uVal(id){const u=UPGRADES.find(x=>x.id===id);return u?u.getVal(uGet(id)):0;}
+
+// ---- Reset ----
+function resetGame(){
+  const cx=W/2,cy=H/2;
+  Object.assign(G,{
+    px:cx,py:cy,tx:cx,ty:cy,
+    radius:10,speed:0.12,
+    hp:100,maxHP:100,invulnTimer:0,regenTimer:0,
+    trail:[],trailMaxAge:180,trailDensity:2,trailDmg:5,
+    pulseTimer:0,pulseInterval:90,pulseDamage:8,pulseRadius:130,pulseActive:false,pulseFrame:0,
+    enemies:[],spawnCounter:0,spawnInterval:100,difficulty:1,
+    xp:0,xpNext:80,level:1,xpOrbs:[],
+    score:0,kills:0,survivalFrames:0,
+    upgradeLevels:{},upgradeQueue:[],
+    particles:[],running:true,gameOver:false,
+    enemySpeed:0.55,
+    hurtFlash:0,wave:1,waveTimer:0,
+    eliteKillCounter:0,eliteSpawned:false,hasElite:false,eliteNotifTimer:0,
+    waveNotifTimer:0,screenFlashTimer:0,
+  });
+  // Recalculate stats from upgrades
+  recalcStats();
+  updateHUD();
+  updateBestDisplay();
+}
+
+function recalcStats(){
+  G.maxHP = uVal('maxHP') || 100;
+  G.hp = Math.min(G.hp, G.maxHP);
+  G.trailMaxAge = uVal('trailDur') || 180;
+  G.speed = uVal('speed') || 0.12;
+  G.pulseDamage = uVal('pulseDmg') || 8;
+  G.pulseInterval = uVal('pulseInt') || 90;
+  G.pulseRadius = uVal('pulseRad') || 130;
+  G.trailDmg = uVal('trailDmg') || 5;
+}
+
+function updateBestDisplay(){
+  G.bestScore = parseInt(localStorage.getItem('aw_best')||'0');
+}
+
+// ---- Spawn Elite Enemy ----
+function spawnElite(){
+  G.hasElite=true;
+  const angle=rand(0,Math.PI*2);
+  const distFromCenter=Math.max(W,H)*0.55;
+  const cx=W/2,cy=H/2;
+  const x=cx+Math.cos(angle)*distFromCenter;
+  const y=cy+Math.sin(angle)*distFromCenter;
+  const diff=G.difficulty;
+  const hp=60+diff*15;
+  const speed=G.enemySpeed*0.7;
+  const dmg=15+diff*3;
+  const vx=-Math.cos(angle)*speed,vy=-Math.sin(angle)*speed;
+  G.enemies.push({x,y,vx,vy,hp:Math.floor(hp),maxHP:Math.floor(hp),type:'elite',radius:12,contactDmg:Math.floor(dmg),hue:45,speed,special:'elite',stun:0,elite:true});
+  G.eliteNotifTimer=90;
+  G.eliteSpawned=true;
+  sfxElite();
+}
+
+// ---- Spawn Enemy ----
+function spawnEnemy(){
+  const angle=rand(0,Math.PI*2);
+  const distFromCenter=Math.max(W,H)*0.55;
+  const cx=W/2,cy=H/2;
+  const x=cx+Math.cos(angle)*distFromCenter;
+  const y=cy+Math.sin(angle)*distFromCenter;
+
+  const diff=G.difficulty;
+  let type,hp,speed,dmg,radius,hue,special=null;
+
+  const r=Math.random();
+  if(diff<1.3||r<0.55){
+    type='wanderer';hp=15+diff*8;speed=G.enemySpeed*rand(0.7,1.1);dmg=8+diff*2;radius=5+rand(0,2);hue=220;
+  }else if(r<0.8){
+    type='hunter';hp=25+diff*10;speed=G.enemySpeed*rand(1.0,1.5);dmg=12+diff*2;radius=4+rand(0,1);hue=350;special='hunter';
+  }else{
+    type='burst';hp=10+diff*5;speed=G.enemySpeed*rand(1.3,1.8);dmg=6+diff;radius=3+rand(0,1);hue=30;special='burst';
+    // Cluster
+    for(let i=0;i<randInt(2,4);i++){
+      const aOff=rand(-0.3,0.3),dOff=rand(10,30);
+      G.enemies.push({x:x+Math.cos(angle+aOff)*dOff,y:y+Math.sin(angle+aOff)*dOff,
+        vx:-Math.cos(angle+aOff)*speed,vy:-Math.sin(angle+aOff)*speed,
+        hp:8+diff*3,maxHP:8+diff*3,type:'burst',radius:3,contactDmg:6+diff,hue:30,speed,special:null,stun:0});
+    }
+    return;
+  }
+
+  const vx=-Math.cos(angle)*speed,vy=-Math.sin(angle)*speed;
+  G.enemies.push({x,y,vx,vy,hp:Math.floor(hp),maxHP:Math.floor(hp),type,radius,contactDmg:Math.floor(dmg),hue,speed,special,stun:0});
+}
+
+// ---- Spawn XP Orbs ----
+function spawnXP(x,y,amount){
+  const count=Math.min(5,Math.max(1,Math.floor(amount/4)));
+  for(let i=0;i<count;i++){
+    G.xpOrbs.push({x:x+rand(-15,15),y:y+rand(-15,15),value:Math.ceil(amount/count),vx:rand(-1.5,1.5),vy:rand(-1.5,1.5),life:0,radius:3+rand(0,2)});
+  }
+}
+
+// ---- Particles ----
+function spawnParticles(x,y,count,hue,speed=4){
+  const maxParticles=200;
+  for(let i=0;i<count;i++){
+    if(G.particles.length>=maxParticles)break;
+    const a=rand(0,Math.PI*2),spd=rand(0.5,speed),life=rand(20,45);
+    G.particles.push({x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,life,maxLife:life,radius:rand(2,4),hue:hue+rand(-15,15),alpha:1});
+  }
+}
+
+// ---- "Frame Freeze" Kill Effect ----
+// Simulates AI video frame capture: when an enemy is destroyed,
+// a burst of bright, slow-moving particles expands outward,
+// resembling video frames ejecting from the kill point.
+function spawnFrameFreeze(x,y,hue){
+  const maxParticles=200;
+  for(let i=0;i<5;i++){
+    if(G.particles.length>=maxParticles)break;
+    const a=rand(0,Math.PI*2),spd=rand(0.3,1.2),life=rand(25,40);
+    // Frame particles are larger and have a hue shift toward white
+    G.particles.push({
+      x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,
+      life,maxLife:life,radius:rand(3,6),
+      hue:hue+rand(-20,20),alpha:1,
+      frameCapture:true, // flag for special rendering
+    });
+  }
+}
+
+// ---- Show Popup ----
+function showPopup(text,cls=''){
+  const el=popupText;
+  el.textContent=text; el.className='';
+  if(cls)el.classList.add(cls);
+  void el.offsetHeight;
+  el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),600);
+}
+
+// ---- Level Up ----
+function levelUp(){
+  G.level++;
+  G.xp=0;
+  G.xpNext=Math.floor(80+G.level*35);
+
+  // Auto-collect all remaining XP orbs on screen
+  let collectedXP=0;
+  for(let i=G.xpOrbs.length-1;i>=0;i--){
+    collectedXP+=G.xpOrbs[i].value;
+    G.score+=Math.ceil(G.xpOrbs[i].value*0.5);
+    G.xpOrbs.splice(i,1);
+  }
+  // Burst particles at player position
+  for(let i=0;i<20;i++){
+    const a=rand(0,Math.PI*2),spd=rand(1,6),life=rand(15,35);
+    G.particles.push({x:G.px,y:G.py,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,life,maxLife:life,radius:rand(2,4),hue:rand(260,280),alpha:1});
+  }
+  G.screenFlashTimer=8;
+  if(collectedXP>0)sfxCollectAll();
+
+  // ---- Check if all upgrades are maxed (Transcendence Mode) ----
+  const allMaxed=UPGRADES.every(u=>(G.upgradeLevels[u.id]||0)>=u.maxLvl);
+  if(allMaxed){
+    // Transcendence: no pause, just +15 max HP and heal
+    G.maxHP+=15;
+    G.hp=Math.min(G.hp+15,G.maxHP);
+    sfxHeal();
+    showPopup('✦ 超越 Lv.'+G.level+' ✦ +15 生命','levelup');
+    updateHUD();
+    return; // skip upgrade selection, game continues
+  }
+
+  sfxLevelUp();
+  showPopup('✦ Lv.'+G.level+' ✦','levelup');
+
+  // Generate 3 random choices (no repeats, no maxed out)
+  const pool=UPGRADES.filter(u=>(G.upgradeLevels[u.id]||0)<u.maxLvl);
+  if(pool.length===0){updateHUD();return;}
+  const chosen=[];
+  const shuffled=[...pool].sort(()=>Math.random()-0.5);
+  for(let i=0;i<Math.min(3,shuffled.length);i++)chosen.push(shuffled[i]);
+
+  // Render cards
+  upgradeCards.innerHTML='';
+  for(const u of chosen){
+    const lvl=G.upgradeLevels[u.id]||0;
+    const card=document.createElement('div');
+    card.className='upgrade-card';
+    card.innerHTML=`<div class="icon">${u.name.split(' ')[0]}</div>
+      <div class="name">${u.name}</div>
+      <div class="desc">${u.id==='lifesteal'?'击杀恢复 '+(u.getVal(lvl+1))+'% 生命':u.desc}</div>
+      <div class="level">Lv.${lvl+1} → ${lvl+1===u.maxLvl?'MAX':(u.id==='lifesteal'?u.getVal(lvl+1)+'%':'')}</div>`;
+    card.addEventListener('click',()=>{
+      G.upgradeLevels[u.id]=(G.upgradeLevels[u.id]||0)+1;
+      recalcStats();
+      G.hp=Math.min(G.hp,G.maxHP);
+      updateHUD();
+      levelUpOverlay.classList.remove('show');
+      G.running=true;
+    });
+    upgradeCards.appendChild(card);
+  }
+
+  // Pause
+  G.running=false;
+  levelUpOverlay.classList.add('show');
+}
+
+  // ---- Game Over ----
+function showGameOver(){
+  // Safety: ensure HP is actually <= 0 or NaN
+  if(G.hp>0&&!isNaN(G.hp)){console.warn('showGameOver called but hp='+G.hp);return;}
+  G.running=false;G.gameOver=true;
+  // Safety: clamp score for localStorage
+  try{
+    if(G.score>G.bestScore){
+      G.bestScore=G.score;
+      localStorage.setItem('aw_best',G.bestScore.toString());
+    }
+  }catch(e){}
+  finalLevel.textContent='Lv.'+G.level;
+  finalScore.textContent=G.score||'0';
+  finalBest.textContent='🏆 最高纪录: '+(G.bestScore||'0');
+  const surv=Math.floor(G.survivalFrames/60)||0;
+  finalDetail.textContent='存活 '+surv+' 秒 · 击杀 '+G.kills+' 个暗影';
+  gameOverScreen.classList.remove('hidden');
+  sfxGameOver();
+}
+
+// ---- Update HUD ----
+function updateHUD(){
+  hpDisplay.textContent=Math.ceil(G.hp);
+  const hpRatio=G.hp/G.maxHP;
+  hpBarFill.style.width=(hpRatio*100)+'%';
+  hpBarFill.style.background=hpRatio>0.5?'linear-gradient(90deg,#22c55e,#4ade80)':
+    hpRatio>0.25?'linear-gradient(90deg,#f59e0b,#fbbf24)':
+    'linear-gradient(90deg,#ef4444,#f87171)';
+  const secs=Math.floor(G.survivalFrames/60);
+  timerDisplay.textContent=secs+'s';
+  levelDisplay.textContent='Lv.'+G.level;
+  xpBarFill.style.width=(G.xp/G.xpNext*100)+'%';
+  xpText.textContent=Math.floor(G.xp)+' / '+G.xpNext+' XP';
+  killDisplay.textContent='击杀: '+G.kills;
+}
+
+// ============================================================
+//  UPDATE
+// ============================================================
+function update(){
+  if(!G.running||G.gameOver)return;
+
+  G.survivalFrames++;
+
+  // ---- Difficulty (quadratic curve - gentle early, steep later) ----
+  const secs=G.survivalFrames/60;
+  G.difficulty=Math.min(30,1+(secs/50)*(secs/50)*2.5);
+  G.enemySpeed=Math.min(1.3,0.55+(secs/45)*(secs/45)*0.8);
+  G.spawnInterval=Math.max(12,100-88*(1-1/(1+(secs/35)*(secs/35))));
+
+  // ---- Wave ----
+  G.waveTimer++;
+  if(G.waveTimer>=900){
+    G.waveTimer=0;G.wave++;
+    for(let i=0;i<2+G.wave;i++)spawnEnemy();
+    // Wave notification
+    G.waveNotifTimer=90;
+    sfxElite();
+  }
+
+  // ---- Player movement ----
+  G.px=lerp(G.px,G.tx,G.speed);
+  G.py=lerp(G.py,G.ty,G.speed);
+
+  // ---- Trail ----
+  for(let i=0;i<G.trailDensity;i++)G.trail.push({x:G.px,y:G.py,age:0});
+  for(let i=G.trail.length-1;i>=0;i--){
+    G.trail[i].age++;
+    if(G.trail[i].age>G.trailMaxAge)G.trail.splice(i,1);
+  }
+
+  // ---- Regen ----
+  const regenRate=uVal('regen')||0;
+  if(regenRate>0&&G.hp<G.maxHP){
+    G.regenTimer++;
+    if(G.regenTimer>=60/regenRate){G.regenTimer=0;G.hp=Math.min(G.maxHP,G.hp+1);}
+  }
+
+  // ---- Invuln ----
+  if(G.invulnTimer>0)G.invulnTimer--;
+  if(G.hurtFlash>0)G.hurtFlash--;
+
+  // ---- Timers ----
+  if(G.eliteNotifTimer>0)G.eliteNotifTimer--;
+  if(G.waveNotifTimer>0)G.waveNotifTimer--;
+  if(G.screenFlashTimer>0)G.screenFlashTimer--;
+
+  // ---- Auto Pulse ----
+  G.pulseTimer++;
+  if(G.pulseTimer>=G.pulseInterval){
+    G.pulseTimer=0;
+    G.pulseActive=true;
+    G.pulseFrame=0;
+    sfxPulse();
+
+    // Damage enemies in radius
+    for(let i=G.enemies.length-1;i>=0;i--){
+      const e=G.enemies[i];
+      if(dist({x:G.px,y:G.py},e)<G.pulseRadius){
+        e.hp-=G.pulseDamage;
+        e.stun=10; // brief stun
+        spawnParticles(e.x,e.y,3,e.hue,2);
+        if(e.hp<=0){
+          const wasElite=e.elite||false;
+          if(wasElite)G.hasElite=false;
+          else G.eliteKillCounter++;
+          // Lifesteal
+          const lifestealPct=uVal('lifesteal')||0;
+          if(lifestealPct>0){
+            const heal=Math.max(1,Math.floor(e.maxHP*lifestealPct/100));
+            G.hp=Math.min(G.maxHP,G.hp+heal);
+            if(heal>=5)sfxHeal();
+          }
+          // XP
+          const baseXP=wasElite?18+G.difficulty*6:6+G.difficulty*3;
+          spawnXP(e.x,e.y,Math.floor(baseXP));
+          spawnParticles(e.x,e.y,wasElite?25:10,wasElite?45:e.hue,wasElite?8:4);
+          spawnFrameFreeze(e.x,e.y,e.hue);
+          G.kills++;
+          G.score+=Math.ceil(wasElite?50*G.difficulty:5*G.difficulty);
+          sfxKill();
+          // Screen flash for elite kill
+          if(wasElite)G.screenFlashTimer=6;
+          G.enemies.splice(i,1);
+        }
+      }
+    }
+  }
+  if(G.pulseActive){
+    G.pulseFrame++;
+    if(G.pulseFrame>15)G.pulseActive=false; // 0.25s visual
+  }
+
+  // ---- Spawn enemies (interval-based, quadratic curve) ----
+  G.spawnCounter++;
+  if(G.spawnCounter>=G.spawnInterval){
+    G.spawnCounter=0;
+    spawnEnemy();
+    if(G.difficulty>2.5&&Math.random()<0.2)spawnEnemy();
+    if(G.difficulty>4.5&&Math.random()<0.2)spawnEnemy();
+    if(G.difficulty>6.5&&Math.random()<0.2)spawnEnemy();
+  }
+
+  // ---- Elite spawn check ----
+  const eliteThreshold=G.difficulty>4?8:G.difficulty>2.5?10:12;
+  if(!G.hasElite&&G.eliteKillCounter>=eliteThreshold&&G.difficulty>1.8){
+    G.eliteKillCounter=0;
+    spawnElite();
+  }
+
+  // ---- Update enemies ----
+  for(let i=G.enemies.length-1;i>=0;i--){
+    const e=G.enemies[i];
+    if(e.stun>0){e.stun--;continue;}
+
+    // Hunter tracking
+    if(e.special==='hunter'){
+      const dx=G.px-e.x,dy=G.py-e.y,d=Math.hypot(dx,dy)||1;
+      e.vx+=(dx/d)*0.02; e.vy+=(dy/d)*0.02;
+      const spd=Math.hypot(e.vx,e.vy),maxSpd=e.speed*1.5;
+      if(spd>maxSpd){e.vx*=maxSpd/spd;e.vy*=maxSpd/spd;}
+    }
+
+    // Elite tracking (stronger than hunter)
+    if(e.special==='elite'){
+      const dx=G.px-e.x,dy=G.py-e.y,d=Math.hypot(dx,dy)||1;
+      e.vx+=(dx/d)*0.025; e.vy+=(dy/d)*0.025;
+      const spd=Math.hypot(e.vx,e.vy),maxSpd=e.speed*1.3;
+      if(spd>maxSpd){e.vx*=maxSpd/spd;e.vy*=maxSpd/spd;}
+    }
+
+    e.x+=e.vx; e.y+=e.vy;
+
+    // Trail collision (damage per frame)
+    let hitTrail=false;
+    for(let t=G.trail.length-1;t>=0;t-=3){
+      const tp=G.trail[t];
+      if(!tp)continue;
+      if(dist(e,tp)<e.radius+4){
+        e.hp-=G.trailDmg;
+        hitTrail=true;
+        if(Math.random()<0.3)spawnParticles(e.x,e.y,1,e.hue,1.5);
+        if(e.hp<=0){
+          const wasElite=e.elite||false;
+          if(wasElite)G.hasElite=false;
+          else G.eliteKillCounter++;
+          // Lifesteal
+          const lifestealPct=uVal('lifesteal')||0;
+          if(lifestealPct>0){
+            const heal=Math.max(1,Math.floor(e.maxHP*lifestealPct/100));
+            G.hp=Math.min(G.maxHP,G.hp+heal);
+            if(heal>=5)sfxHeal();
+          }
+          // XP
+          const baseXP=wasElite?18+G.difficulty*6:5+G.difficulty*3;
+          spawnXP(e.x,e.y,Math.floor(baseXP));
+          spawnParticles(e.x,e.y,wasElite?25:12,wasElite?45:e.hue,wasElite?8:4);
+          spawnFrameFreeze(e.x,e.y,e.hue); // AI frame-capture effect
+          G.kills++;
+          G.score+=Math.ceil(wasElite?50*G.difficulty:5*G.difficulty);
+          sfxKill();
+          if(wasElite)G.screenFlashTimer=6;
+          G.enemies.splice(i,1);
+          break;
+        }
+        break; // one trail check per enemy per frame
+      }
+    }
+    if(e.hp<=0)continue;
+
+  // ---- Player collision
+    if(e.contactDmg>0&&!isNaN(e.contactDmg)&&G.invulnTimer===0&&G.survivalFrames>60&&dist(e,{x:G.px,y:G.py})<G.radius+e.radius){
+      G.hp-=e.contactDmg;
+      // Safety clamp
+      if(isNaN(G.hp))G.hp=G.maxHP;
+      G.invulnTimer=30; // 0.5s invuln
+      G.hurtFlash=8;
+      sfxHurt();
+      spawnParticles(G.px,G.py,8,0,3);
+      if(G.hp<=0){showGameOver();return;}
+    }
+
+    // Remove offscreen
+    const m=250;
+    if(e.x<-m||e.x>W+m||e.y<-m||e.y>H+m)G.enemies.splice(i,1);
+  }
+
+  // ---- XP Orbs ----
+  const magnetRange=uVal('xpMag')||120;
+  for(let i=G.xpOrbs.length-1;i>=0;i--){
+    const o=G.xpOrbs[i];
+    o.life++;
+    if(o.life<15){o.x+=o.vx;o.y+=o.vy;o.vx*=0.95;o.vy*=0.95;}
+    else{
+      // Attract to player
+      const dx=G.px-o.x,dy=G.py-o.y,d=Math.hypot(dx,dy)||1;
+      if(d<magnetRange){
+        const pull=Math.max(1,8*(1-d/magnetRange));
+        o.x+=(dx/d)*pull;o.y+=(dy/d)*pull;
+      }
+    }
+    if(dist(o,{x:G.px,y:G.py})<G.radius+o.radius+8){
+      G.xp+=o.value;
+      G.score+=Math.ceil(o.value*0.5);
+      G.xpOrbs.splice(i,1);
+      // Check level up
+      if(G.xp>=G.xpNext){levelUp();return;}
+    }
+  }
+
+  // ---- Particles ----
+  for(let i=G.particles.length-1;i>=0;i--){
+    const p=G.particles[i];
+    p.x+=p.vx;p.y+=p.vy;p.vx*=0.96;p.vy*=0.96;
+    p.life--;p.alpha=Math.max(0,p.life/p.maxLife);
+    if(p.life<=0)G.particles.splice(i,1);
+  }
+
+  // ---- Score from kills (cumulative) ----
+  // Score already added per kill, also XP contributes
+
+  updateHUD();
+}
+
+// ============================================================
+//  DRAW
+// ============================================================
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  // Background
+  const bg=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*0.7);
+  bg.addColorStop(0,'#1a1628');bg.addColorStop(0.5,'#0f0d1a');bg.addColorStop(1,'#08080f');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+
+  // Screen flash
+  if(G.screenFlashTimer>0){
+    const flashA=G.screenFlashTimer/8*0.3;
+    ctx.fillStyle=`rgba(255,255,255,${flashA})`;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // Stars
+  if(!draw._stars||draw._stars.length<80){
+    draw._stars=[];
+    for(let i=0;i<100;i++)draw._stars.push({x:rand(0,W),y:rand(0,H),r:rand(0.5,1.5),a:rand(0.1,0.5)});
+  }
+  for(const s of draw._stars){
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,255,255,${s.a})`;ctx.fill();
+  }
+
+  // ════════════════════════════════════════════════════════════
+  //  AI Video-Enhanced Trail
+  //  The player's movement path (spatiotemporal input) is
+  //  rendered as a flowing, evolving video-like ribbon —
+  //  simulating what an AI video generation model would output.
+  // ════════════════════════════════════════════════════════════
+  if(G.trail.length>1){
+    const time=G.survivalFrames*0.02; // flowing animation driver
+
+    // --- Layer 1: Deep ambient glow (wide, soft) ---
+    for(let i=1;i<G.trail.length;i+=2){
+      const t=G.trail[i],prev=G.trail[i-1];
+      const prog=t.age/(G.trailMaxAge||180);
+      const alpha=(1-prog)*0.15;
+      if(alpha<=0)continue;
+      // Ambient hue shifts slowly with time, creating "AI-colored" feel
+      const hue=(time*20+i*0.3+260)%360;
+      ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(t.x,t.y);
+      ctx.strokeStyle=`hsla(${hue},90%,60%,${alpha})`;
+      ctx.lineWidth=Math.max(1,(1-prog)*uVal('trailWid')*5||((1-prog)*30));
+      ctx.lineCap='round';ctx.stroke();
+    }
+
+    // --- Layer 2: Main flowing ribbon ---
+    for(let i=1;i<G.trail.length;i++){
+      const t=G.trail[i],prev=G.trail[i-1];
+      const prog=t.age/(G.trailMaxAge||180);
+      const alpha=(1-prog)*0.70;
+      const width=Math.max(1,(1-prog)*uVal('trailWid')||((1-prog)*6)+2);
+      if(alpha<=0)continue;
+
+      // Color flows along the trail — simulating AI video texture evolution.
+      // Each point gets a unique hue based on: position + game time + wave
+      const wave=Math.sin(i*0.08+time)*15;          // ← aurora-like color wave
+      const hue=(i*0.4+time*25+260+wave)%360;
+
+      // Saturation and lightness also undulate — "breathing" AI texture
+      const sat=70+Math.sin(i*0.05+time*1.3)*15;
+      const lit=65+Math.sin(i*0.07+time*0.9)*10;
+
+      // Main stroke
+      ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(t.x,t.y);
+      ctx.strokeStyle=`hsla(${hue},${sat}%,${lit}%,${alpha})`;
+      ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke();
+
+      // Glow stroke
+      ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(t.x,t.y);
+      ctx.strokeStyle=`hsla(${hue},100%,80%,${alpha*0.3})`;
+      ctx.lineWidth=width*2.5;ctx.stroke();
+
+      // --- Layer 3: "AI keyframe sparkles" ---
+      // Random bright dots along the trail, like AI video keyframes
+      if(i%7===0&&Math.random()<0.15){
+        const sparkAlpha=(1-prog)*0.8;
+        const sparkSize=1.5+Math.sin(time*3+i)*1;
+        ctx.beginPath();
+        ctx.arc(t.x+Math.sin(i*0.3+time)*2,t.y+Math.cos(i*0.3+time)*2,sparkSize,0,Math.PI*2);
+        ctx.fillStyle=`hsla(${(hue+30)%360},100%,90%,${sparkAlpha})`;
+        ctx.fill();
+        // Glow around sparkle
+        ctx.beginPath();
+        ctx.arc(t.x+Math.sin(i*0.3+time)*2,t.y+Math.cos(i*0.3+time)*2,sparkSize*3,0,Math.PI*2);
+        ctx.fillStyle=`hsla(${(hue+30)%360},100%,90%,${sparkAlpha*0.15})`;
+        ctx.fill();
+      }
+    }
+
+    // --- Layer 4: "Afterimage" echo (1/3 opacity, offset hue) ---
+    // Simulates AI temporal frame blending
+    for(let i=3;i<G.trail.length;i+=3){
+      const t=G.trail[i],prev=G.trail[i-3];
+      if(!prev)continue;
+      const prog=t.age/(G.trailMaxAge||180);
+      const alpha=(1-prog)*0.12;
+      if(alpha<=0)continue;
+      const hue=(i*0.3+time*15+300)%360;
+      ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(t.x,t.y);
+      ctx.strokeStyle=`hsla(${hue},80%,60%,${alpha})`;
+      ctx.lineWidth=Math.max(1,(1-prog)*uVal('trailWid')*0.8||((1-prog)*4));
+      ctx.lineCap='round';ctx.stroke();
+    }
+  }
+
+  // ---- XP Orbs ----
+  for(const o of G.xpOrbs){
+    const pulse=1+Math.sin(o.life*0.1)*0.15;
+    ctx.save();
+    const g=ctx.createRadialGradient(o.x,o.y,0,o.x,o.y,o.radius*3);
+    g.addColorStop(0,`hsla(270,80%,70%,0.2)`);
+    g.addColorStop(1,`hsla(270,80%,70%,0)`);
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(o.x,o.y,o.radius*3,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(o.x,o.y,o.radius*pulse,0,Math.PI*2);
+    ctx.fillStyle='#c084fc';ctx.fill();
+    ctx.beginPath();ctx.arc(o.x-o.radius*0.2,o.y-o.radius*0.2,o.radius*0.4,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.5)';ctx.fill();
+    ctx.restore();
+  }
+
+  // ---- Enemies ----
+  for(const e of G.enemies){
+    const isElite=e.elite||false;
+    const pulseA=0.7+Math.sin(G.survivalFrames*0.08+e.x*0.01)*0.3;
+    ctx.save();
+    const hpRatio=e.hp/e.maxHP;
+    const glowHue=isElite?45:e.hue;
+    const glowColor=e.stun>0?`hsla(60,100%,60%,0.2)`:`hsla(${glowHue},80%,60%,0.12)`;
+    // Elite gets a much larger, brighter glow
+    const glowMult=isElite?3:1;
+    const g=ctx.createRadialGradient(e.x,e.y,0,e.x,e.y,e.radius*4*glowMult);
+    g.addColorStop(0,isElite?`hsla(45,100%,70%,0.35)`:`hsla(${e.hue},80%,60%,0.12)`);
+    g.addColorStop(1,`hsla(${glowHue},80%,60%,0)`);
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(e.x,e.y,e.radius*4*glowMult,0,Math.PI*2);ctx.fill();
+    // Elite pulsing ring
+    if(isElite){
+      const ringPulse=1+Math.sin(G.survivalFrames*0.1)*0.15;
+      ctx.beginPath();ctx.arc(e.x,e.y,e.radius*2*ringPulse,0,Math.PI*2);
+      ctx.strokeStyle=`hsla(45,100%,70%,${0.3+Math.sin(G.survivalFrames*0.08)*0.15})`;
+      ctx.lineWidth=2;ctx.stroke();
+    }
+    // Body
+    const flash=e.stun>0?'#ffff44':'';
+    ctx.beginPath();ctx.arc(e.x,e.y,e.radius,0,Math.PI*2);
+    ctx.fillStyle=flash||(isElite?`hsla(45,100%,65%,${pulseA*0.9})`:`hsla(${e.hue},85%,55%,${pulseA*0.85})`);ctx.fill();
+    // Elite crown marker
+    if(isElite){
+      ctx.fillStyle='#fbbf24';
+      ctx.font='10px sans-serif';ctx.textAlign='center';
+      ctx.fillText('✦',e.x,e.y-e.radius-12);
+    }
+    // HP bar above enemy
+    if(hpRatio<1||isElite){
+      const barW=e.radius*2.5,barH=isElite?4:3;
+      ctx.fillStyle='rgba(255,255,255,0.1)';
+      ctx.fillRect(e.x-barW/2,e.y-e.radius-8,barW,barH);
+      ctx.fillStyle=isElite?'rgba(251,191,36,0.8)':'rgba(255,100,100,0.7)';
+      ctx.fillRect(e.x-barW/2,e.y-e.radius-8,barW*hpRatio,barH);
+    }
+    ctx.restore();
+  }
+
+  // ---- Auto Pulse visual — "Frame Ripple" effect ----
+  // Simulates AI video frame-by-frame expansion: multiple concentric
+  // rings at different phases, like video frames blooming outward.
+  if(G.pulseActive){
+    const prog=G.pulseFrame/15;
+    const rad=G.pulseRadius*prog;
+    ctx.save();
+
+    // Ring 1: Leading edge (fastest, thinnest)
+    ctx.beginPath();ctx.arc(G.px,G.py,rad*0.9,0,Math.PI*2);
+    ctx.strokeStyle=`hsla(280,100%,75%,${0.45*(1-prog)})`;
+    ctx.lineWidth=2;ctx.stroke();
+
+    // Ring 2: Main wave (slightly behind, thicker)
+    const rad2=rad*0.7;
+    ctx.beginPath();ctx.arc(G.px,G.py,rad2,0,Math.PI*2);
+    const hueRing=(G.survivalFrames*2+280)%360;
+    ctx.strokeStyle=`hsla(${hueRing},100%,70%,${0.35*(1-prog)})`;
+    ctx.lineWidth=5-(prog*4);ctx.stroke();
+
+    // Ring 3: Inner trailing ring
+    const rad3=rad*0.5;
+    ctx.beginPath();ctx.arc(G.px,G.py,rad3,0,Math.PI*2);
+    ctx.strokeStyle=`hsla(${(hueRing+30)%360},90%,65%,${0.25*(1-prog)})`;
+    ctx.lineWidth=3-(prog*2);ctx.stroke();
+
+    // Inner glow fill — expanding pool of light
+    const g=ctx.createRadialGradient(G.px,G.py,0,G.px,G.py,rad);
+    g.addColorStop(0,`hsla(270,100%,85%,${0.12*(1-prog)})`);
+    g.addColorStop(0.5,`hsla(280,100%,75%,${0.06*(1-prog)})`);
+    g.addColorStop(1,`hsla(270,100%,80%,0)`);
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(G.px,G.py,rad,0,Math.PI*2);ctx.fill();
+
+    ctx.restore();
+  }
+
+  // ---- Particles ----
+  for(const p of G.particles){
+    ctx.save();ctx.globalAlpha=p.alpha;
+    if(p.frameCapture){
+      // Frame-capture particles render as diamonds (video frame shapes)
+      const sz=p.radius*(1+Math.sin(G.survivalFrames*0.15+p.x)*0.2);
+      ctx.translate(p.x,p.y);
+      ctx.rotate(G.survivalFrames*0.02+p.x*0.01);
+      ctx.beginPath();
+      ctx.moveTo(0,-sz);ctx.lineTo(sz,0);
+      ctx.lineTo(0,sz);ctx.lineTo(-sz,0);
+      ctx.closePath();
+      ctx.fillStyle=`hsla(${p.hue+20},100%,85%,${p.alpha*0.8})`;
+      ctx.fill();
+      ctx.strokeStyle=`hsla(${p.hue+40},100%,90%,${p.alpha*0.4})`;
+      ctx.lineWidth=1;ctx.stroke();
+    } else {
+      // Normal circular particles
+      const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.radius*2);
+      g.addColorStop(0,`hsla(${p.hue},100%,80%,${p.alpha})`);
+      g.addColorStop(1,`hsla(${p.hue},100%,80%,0)`);
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,p.radius*2,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(p.x,p.y,p.radius*0.5,0,Math.PI*2);
+      ctx.fillStyle=`rgba(255,255,255,${p.alpha*0.7})`;ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---- Player ----
+  if(!G.gameOver){
+    const flashAlpha=G.hurtFlash>0?0.3+Math.sin(G.hurtFlash*2)*0.4:0;
+    if(flashAlpha>0){
+      ctx.save();
+      ctx.beginPath();ctx.arc(G.px,G.py,G.radius*6,0,Math.PI*2);
+      ctx.fillStyle=`rgba(255,255,255,${flashAlpha*0.1})`;ctx.fill();
+      ctx.restore();
+    }
+    const pulse=1+Math.sin(G.survivalFrames*0.04)*0.1;
+    // Outer
+    const og=ctx.createRadialGradient(G.px,G.py,0,G.px,G.py,G.radius*5*pulse);
+    og.addColorStop(0,'hsla(270,90%,70%,0.1)');og.addColorStop(1,'hsla(270,80%,60%,0)');
+    ctx.fillStyle=og;ctx.beginPath();ctx.arc(G.px,G.py,G.radius*5*pulse,0,Math.PI*2);ctx.fill();
+    // Mid
+    const mg=ctx.createRadialGradient(G.px,G.py,0,G.px,G.py,G.radius*2.5);
+    mg.addColorStop(0,'hsla(270,100%,85%,0.25)');mg.addColorStop(1,'hsla(270,100%,85%,0)');
+    ctx.fillStyle=mg;ctx.beginPath();ctx.arc(G.px,G.py,G.radius*2.5,0,Math.PI*2);ctx.fill();
+    // Core
+    const cg=ctx.createRadialGradient(G.px-G.radius*0.3,G.py-G.radius*0.3,0,G.px,G.py,G.radius);
+    cg.addColorStop(0,'#f0e6ff');cg.addColorStop(0.4,'#c084fc');cg.addColorStop(1,'#7c3aed');
+    ctx.fillStyle=cg;ctx.beginPath();ctx.arc(G.px,G.py,G.radius,0,Math.PI*2);ctx.fill();
+    // Highlight
+    ctx.beginPath();ctx.arc(G.px-G.radius*0.25,G.py-G.radius*0.25,G.radius*0.3,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.5)';ctx.fill();
+  }
+
+  // Wave & difficulty
+  if(G.wave>0){
+    ctx.save();ctx.fillStyle='rgba(255,255,255,0.05)';ctx.font='11px sans-serif';ctx.textAlign='center';
+    ctx.fillText('第 '+G.wave+' 波 · 难度 '+(G.difficulty).toFixed(1)+'x',W/2,30);
+    ctx.restore();
+  }
+
+  // AI视觉增强 label (subtle watermark)
+  ctx.save();
+  ctx.fillStyle='rgba(255,255,255,0.04)';ctx.font='10px sans-serif';ctx.textAlign='right';
+  ctx.fillText('✦ AI 视觉增强',W-10,H-8);
+  ctx.restore();
+
+  // Elite notification (DOM-based with canvas backup)
+  if(G.eliteNotifTimer>0){
+    const alpha=G.eliteNotifTimer>60?1:G.eliteNotifTimer/60;
+    const scale=G.eliteNotifTimer>80?1:1-(80-G.eliteNotifTimer)/80*0.15;
+    ctx.save();ctx.globalAlpha=alpha;
+    ctx.fillStyle='#fbbf24';ctx.font='bold 28px sans-serif';ctx.textAlign='center';
+    ctx.shadowColor='rgba(251,191,36,0.4)';ctx.shadowBlur=20;
+    ctx.fillText('✦ 精英暗影出现 ✦',W/2,H*0.38);
+    ctx.restore();
+  }
+
+  // Wave notification
+  if(G.waveNotifTimer>0){
+    const alpha=G.waveNotifTimer/90;
+    ctx.save();ctx.globalAlpha=alpha;
+    ctx.fillStyle='rgba(255,255,255,0.35)';ctx.font='bold 22px sans-serif';ctx.textAlign='center';
+    ctx.fillText('第 '+G.wave+' 波',W/2,H*0.3);
+    ctx.restore();
+  }
+}
+
+// ---- Game Loop ----
+function gameLoop(){
+  try{update();}catch(e){console.warn('Update error:',e);}
+  try{draw();}catch(e){console.warn('Draw error:',e);}
+  requestAnimationFrame(gameLoop);
+}
+
+// ---- Input ----
+canvas.addEventListener('mousemove',e=>{G.tx=e.clientX;G.ty=e.clientY;});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();const t=e.touches[0];G.tx=t.clientX;G.ty=t.clientY;},{passive:false});
+canvas.addEventListener('touchstart',e=>{const t=e.touches[0];G.tx=t.clientX;G.ty=t.clientY;});
+
+// ---- Buttons ----
+document.getElementById('startBtn').addEventListener('click',()=>{
+  initAudio();sfxStart();
+  startScreen.classList.add('hidden');
+  const cx=W/2,cy=H/2;
+  G.tx=G.px=cx;G.ty=G.py=cy;
+  resetGame();
+});
+document.getElementById('restartBtn').addEventListener('click',()=>{
+  gameOverScreen.classList.add('hidden');
+  const cx=W/2,cy=H/2;
+  G.tx=G.px=cx;G.ty=G.py=cy;
+  resetGame();
+});
+document.getElementById('menuBtn').addEventListener('click',()=>{
+  gameOverScreen.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+  G.running=false;G.gameOver=false;
+});
+
+window.addEventListener('resize',()=>{
+  resize();
+  draw._stars=null;
+});
+
+// ---- Boot ----
+G.px=G.tx=W/2;G.py=G.ty=H/2;
+draw._stars=null;
+updateBestDisplay();
+gameLoop();
+</script>
+</body>
+</html>
